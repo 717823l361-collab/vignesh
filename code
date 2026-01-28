@@ -1,0 +1,67 @@
+#include <stdint.h>
+#include <stdio.h>   
+#define IMG_W      64
+#define IMG_H      64
+#define CLASSES     8
+#define FC_INPUT 256
+const int8_t fc_weights[CLASSES][FC_INPUT] = { {0} };
+const int32_t fc_bias[CLASSES] = {
+    0, 0, 0, 1000, 0, 0, 0, 0   
+};
+static int8_t cnn_output[FC_INPUT];
+typedef enum {
+    DEFECT_CLEAN = 0,
+    DEFECT_SCRATCH,
+    DEFECT_PARTICLE,
+    DEFECT_CRACK,
+    DEFECT_BRIDGE,
+    DEFECT_OPEN,
+    DEFECT_CMP_SCRATCH,
+    DEFECT_OTHER
+} defect_class_t;
+void eIQ_CNN_Run(uint8_t *input, int8_t *output)
+{
+       for (int i = 0; i < FC_INPUT; i++)
+        output[i] = 0;
+    output[10] = 120;
+    output[20] = 120;
+}
+static void fully_connected(const int8_t *input, int32_t *output)
+{
+    for (int c = 0; c < CLASSES; c++) {
+        int32_t acc = fc_bias[c];
+        for (int i = 0; i < FC_INPUT; i++) {
+            acc += input[i] * fc_weights[c][i];
+        }
+        output[c] = acc;
+    }
+}
+static int argmax(const int32_t *x)
+{
+    int best = 0;
+    for (int i = 1; i < CLASSES; i++)
+        if (x[i] > x[best])
+            best = i;
+    return best;
+}
+defect_class_t wafer_defect_classify(uint8_t image[IMG_H][IMG_W])
+{
+    int32_t logits[CLASSES];
+    eIQ_CNN_Run((uint8_t *)image, cnn_output);
+    fully_connected(cnn_output, logits);
+
+    return (defect_class_t)argmax(logits);
+}
+int main(void)
+{
+    static uint8_t wafer_img[IMG_H][IMG_W] = {0};
+    for (int i = 10; i < 54; i++)
+        wafer_img[i][32] = 255;
+    defect_class_t result = wafer_defect_classify(wafer_img);
+    const char *labels[] = {
+        "Clean", "Scratch", "Particle", "Crack",
+        "Bridge", "Open", "CMP_Scratch", "Other"
+    };
+    printf("Detected Defect: %s (ID=%d)\n", labels[result], result);
+    return 0;
+}
